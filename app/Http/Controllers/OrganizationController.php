@@ -4,12 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Models\Organization;
 use App\Models\Review;
+use App\Services\YandexMapsParser;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
+// Контроллер для парсинга, статистики и отзывов.
+// Запускает Node.js-скрипт (Puppeteer) в фоне, результат читает из JSON-файла.
 class OrganizationController extends Controller
 {
+    // POST /api/organizations/parse — запускает парсинг отзывов через Puppeteer
     public function parse(Request $request): JsonResponse
     {
         $request->validate([
@@ -19,43 +23,31 @@ class OrganizationController extends Controller
 
         $org = Organization::findOrFail($request->organization_id);
 
+        // Проверяем, что организация принадлежит текущему пользователю
         if ($org->user_id !== $request->user()->id) {
             return response()->json(['message' => 'Forbidden'], 403);
         }
 
+        // Если парсинг уже запущен — возвращаем ошибку
         if ($org->parsing) {
             return response()->json(['message' => 'Парсинг уже запущен'], 429);
         }
 
-        $maxReviews = $request->integer('max_reviews', 650);
+        $maxReviews = $request->integer('max_reviews', 650); // По умолчанию 650 отзывов
 
+        // Ставим флаг парсинга, чтобы не запустить повторно
         $org->update(['parsing' => true, 'parsed_at' => null]);
 
-        $scriptPath = base_path('resources/js/scripts/parse_yandex.cjs');
+        // Временный файл, куда Node.js-скрипт запишет результат
         $resultFile = storage_path("app/parse-result-{$org->id}.json");
-
         if (file_exists($resultFile)) unlink($resultFile);
 
-        $chromePaths = [
-            'C:\Program Files\Google\Chrome\Application\chrome.exe',
-            'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe',
-            'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe',
-        ];
-        $chromePath = null;
-        foreach ($chromePaths as $p) {
-            if (file_exists($p)) { $chromePath = $p; break; }
-        }
-
-        $cmd = "\"node\" \"{$scriptPath}\" \"" . addslashes($org->yandex_url) . "\"";
-        $cmd .= " --max-reviews={$maxReviews}";
-        $cmd .= " --output=\"{$resultFile}\"";
-        if ($chromePath) {
-            $cmd .= " --executable-path=\"{$chromePath}\"";
-        }
+        // Формируем команду через сервис (единое место для всей логики)
+        $cmd = YandexMapsParser::buildParseCommand($org->yandex_url, $maxReviews, $resultFile);
 
         Log::debug('Starting parse process', ['cmd' => $cmd]);
 
-        // proc_open + bypass_shell = CreateProcess без наследования сокетов
+        // proc_open с bypass_shell запускает процесс напрямую (CreateProcess), без cmd.exe
         $process = proc_open($cmd, [], $pipes, null, null, ['bypass_shell' => true]);
 
         if (!is_resource($process)) {
@@ -64,7 +56,7 @@ class OrganizationController extends Controller
             return response()->json(['message' => 'Не удалось запустить парсер'], 500);
         }
 
-        proc_close($process);
+        proc_close($process); // Закрываем процесс — он работает в фоне
 
         return response()->json([
             'message' => 'Парсинг запущен',
@@ -72,6 +64,7 @@ class OrganizationController extends Controller
         ]);
     }
 
+    // GET /api/organizations/{id}/stats — статистика организации (рейтинг, кол-во отзывов, статус парсинга)
     public function stats(Request $request, int $id): JsonResponse
     {
         $org = Organization::findOrFail($id);
@@ -81,7 +74,7 @@ class OrganizationController extends Controller
         }
 
         if ($org->parsing) {
-            // Авто-сброс если зависло >90 секунд (нет файла результата)
+            // Если парсинг идёт дольше 90 секунд, а файла результата нет — сбрасываем
             $stuckSince = $org->updated_at?->diffInSeconds(now()) ?? 0;
             if ($stuckSince > 90) {
                 $resultFile = storage_path("app/parse-result-{$org->id}.json");
@@ -100,6 +93,7 @@ class OrganizationController extends Controller
                     ]);
                 }
             }
+            // Если файл результата появился — импортируем данные
             $this->importResult($org);
         }
 
@@ -114,6 +108,7 @@ class OrganizationController extends Controller
         ]);
     }
 
+    // GET /api/organizations/{id}/reviews — пагинированный список отзывов
     public function reviews(Request $request, int $id): JsonResponse
     {
         $org = Organization::findOrFail($id);
@@ -122,15 +117,16 @@ class OrganizationController extends Controller
             return response()->json(['message' => 'Forbidden'], 403);
         }
 
-        $perPage = min((int) $request->get('per_page', 50), 100);
+        $perPage = min((int) $request->get('per_page', 50), 100); // Не больше 100 на страницу
 
         $reviews = Review::where('organization_id', $id)
-            ->orderBy('date', 'desc')
+            ->orderBy('date', 'desc') // Сначала новые
             ->paginate($perPage);
 
         return response()->json($reviews);
     }
 
+    // Импорт результата парсинга из JSON-файла в БД
     private function importResult(Organization $org): void
     {
         $resultFile = storage_path("app/parse-result-{$org->id}.json");
@@ -138,7 +134,7 @@ class OrganizationController extends Controller
         if (!file_exists($resultFile)) return;
 
         $raw = file_get_contents($resultFile);
-        @unlink($resultFile);
+        @unlink($resultFile); // Удаляем файл после прочтения
 
         $result = json_decode($raw, true);
         if (!$result) {
@@ -147,12 +143,14 @@ class OrganizationController extends Controller
             return;
         }
 
+        // Если скрипт вернул ошибку
         if (!empty($result['error'])) {
             Log::error("Parse error for org #{$org->id}: {$result['error']}");
             $org->update(['parsing' => false]);
             return;
         }
 
+        // Обновляем мета-данные организации
         $org->update([
             'name' => $result['name'] ?? $org->name,
             'yandex_sid' => $result['yandex_sid'] ?? $org->yandex_sid,
@@ -163,6 +161,7 @@ class OrganizationController extends Controller
             'parsing' => false,
         ]);
 
+        // Удаляем старые отзывы и сохраняем новые
         $org->reviews()->delete();
         $saved = 0;
         foreach ($result['reviews'] ?? [] as $r) {

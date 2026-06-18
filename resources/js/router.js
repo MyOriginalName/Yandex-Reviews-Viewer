@@ -1,3 +1,6 @@
+// Vue Router: настройка маршрутов SPA.
+// Проверяет аутентификацию через localStorage (навигационный гард).
+
 import { createRouter, createWebHistory } from 'vue-router';
 import LoginPage from './components/LoginPage.vue';
 import SettingsPage from './components/SettingsPage.vue';
@@ -6,19 +9,19 @@ import OrganizationPage from './components/OrganizationPage.vue';
 const routes = [
     {
         path: '/',
-        redirect: { name: 'Organizations' },
+        redirect: { name: 'Organizations' }, // Перенаправление на список организаций
     },
     {
         path: '/login',
         name: 'Login',
         component: LoginPage,
-        meta: { guest: true },
+        meta: { guest: true }, // Только для неавторизованных
     },
     {
         path: '/organizations',
         name: 'Organizations',
         component: SettingsPage,
-        meta: { requiresAuth: true },
+        meta: { requiresAuth: true }, // Требуется авторизация
     },
     {
         path: '/organization/:id?',
@@ -29,14 +32,16 @@ const routes = [
 ];
 
 const router = createRouter({
-    history: createWebHistory(),
+    history: createWebHistory(), // Режим History API (без #)
     routes,
 });
 
+// Проверка: есть ли токен в localStorage?
 function isAuthenticated() {
     return !!localStorage.getItem('token');
 }
 
+// Навигационный гард: перенаправляет на /login если не авторизован
 router.beforeEach((to, from, next) => {
     const auth = isAuthenticated();
 

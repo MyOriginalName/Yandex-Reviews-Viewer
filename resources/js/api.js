@@ -1,13 +1,18 @@
+// Axios-клиент для общения с Laravel API.
+// Автоматически подставляет Bearer-токен из localStorage.
+// При 401 (неавторизован) чистит localStorage и редиректит на /login.
+
 import axios from 'axios';
 
 const api = axios.create({
-    baseURL: '/api',
+    baseURL: '/api', // Все запросы к /api/*
     headers: {
         'Accept': 'application/json',
         'Content-Type': 'application/json',
     },
 });
 
+// Interceptor: добавляем токен к каждому запросу
 api.interceptors.request.use((config) => {
     const token = localStorage.getItem('token');
     if (token) {
@@ -16,6 +21,7 @@ api.interceptors.request.use((config) => {
     return config;
 });
 
+// Interceptor: при 401 — сбрасываем аутентификацию
 api.interceptors.response.use(
     (response) => response,
     (error) => {
@@ -28,7 +34,7 @@ api.interceptors.response.use(
     }
 );
 
-// Auth
+// --- Авторизация ---
 export function login(email, password) {
     return api.post('/login', { email, password });
 }
@@ -39,7 +45,7 @@ export function me() {
     return api.get('/me');
 }
 
-// Organizations
+// --- Организации ---
 export function getOrganizations() {
     return api.get('/settings');
 }
@@ -50,7 +56,7 @@ export function deleteOrganization(id) {
     return api.delete(`/settings/${id}`);
 }
 
-// Parse + data
+// --- Парсинг и данные ---
 export function parseOrganization(organizationId) {
     return api.post('/organizations/parse', { organization_id: organizationId });
 }

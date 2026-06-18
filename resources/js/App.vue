@@ -1,3 +1,5 @@
+<!-- Корневой компонент Vue-приложения.
+     Содержит навбар (если пользователь авторизован) и router-view для страниц. -->
 <template>
   <div id="app">
     <nav v-if="isAuthenticated">
@@ -17,13 +19,14 @@ import { useRouter } from 'vue-router';
 import { logout as apiLogout } from './api';
 
 const router = useRouter();
+// Проверяем, есть ли токен в localStorage (авторизован ли пользователь)
 const isAuthenticated = ref(!!localStorage.getItem('token'));
 
 async function handleLogout() {
   try {
-    await apiLogout();
+    await apiLogout(); // Удаляем токен на сервере
   } catch {
-    // ignore
+    // Игнорируем ошибку при выходе
   }
   localStorage.clear();
   isAuthenticated.value = false;
@@ -32,6 +35,7 @@ async function handleLogout() {
 </script>
 
 <style>
+/* Глобальные стили всего приложения */
 * { box-sizing: border-box; margin: 0; padding: 0; }
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, sans-serif;

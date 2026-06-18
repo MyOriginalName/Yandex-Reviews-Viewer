@@ -1,0 +1,24 @@
+version: '3.8'
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    volumes:
+      # Для SQLite БД и логов
+      - storage_data:/app/storage
+      # Кэш для vendor/node_modules (не перезаписываются)
+      - /app/vendor
+      - /app/node_modules
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_KEY: "${APP_KEY}"
+      DB_CONNECTION: sqlite
+      SANCTUM_STATEFUL_DOMAINS: localhost,localhost:8000
+
+volumes:
+  storage_data:

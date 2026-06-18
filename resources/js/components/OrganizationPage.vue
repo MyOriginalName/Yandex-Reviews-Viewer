@@ -1,5 +1,9 @@
+<!-- Страница просмотра отзывов: выбор организации из списка,
+     статистика (рейтинг, количество), пагинированный список отзывов,
+     кнопка обновления (перепарсинг). -->
 <template>
   <div class="org-page">
+    <!-- Селектор организации -->
     <div v-if="organizations.length" class="card org-selector">
       <div class="selector-row">
         <select v-model="selectedId" @change="onOrgChange" class="org-select">
@@ -14,21 +18,39 @@
     <div v-if="error" class="card error-card"><p>{{ error }}</p></div>
     <div v-if="loading" class="loading">Загрузка...</div>
 
+    <!-- Статистика и список отзывов -->
     <template v-if="stats && selectedId">
       <div class="card stats">
         <h1>{{ stats.name }}</h1>
         <div class="stats-grid">
-          <div class="stat-item"><span class="stat-label">Рейтинг</span><span class="stat-value">{{ stats.average_rating ?? '—' }}</span></div>
-          <div class="stat-item"><span class="stat-label">Отзывы</span><span class="stat-value">{{ stats.parsed_reviews ?? 0 }}</span></div>
+          <div class="stat-item">
+            <span class="stat-label">Рейтинг</span>
+            <span class="stat-value">{{ stats.average_rating ?? '—' }}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Оценок</span>
+            <span class="stat-value">{{ stats.total_ratings ?? '—' }}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Отзывов</span>
+            <span class="stat-value">{{ stats.total_reviews ?? 0 }}</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Спарсено</span>
+            <span class="stat-value">{{ stats.parsed_reviews ?? 0 }}</span>
+          </div>
         </div>
         <p v-if="stats.parsed_at" class="parsed-at">
           Загружено {{ formatDate(stats.parsed_at) }}
-          <button class="btn-link" :disabled="reparsing" @click="handleReParse">{{ reparsing ? '...' : 'Обновить' }}</button>
+          <button class="btn-link" :disabled="reparsing"
+            @click="handleReParse">{{ reparsing ? '...' : 'Обновить' }}</button>
         </p>
       </div>
 
+      <!-- Карточки отзывов -->
       <div v-if="reviews.length" class="reviews">
-        <div v-for="review in reviews" :key="review.id || review.yandex_review_id" class="card review-card">
+        <div v-for="review in reviews" :key="review.id || review.yandex_review_id"
+             class="card review-card">
           <div class="review-header">
             <span class="review-author">{{ review.author }}</span>
             <span class="review-date">{{ formatDate(review.date) }}</span>
@@ -38,10 +60,12 @@
         </div>
       </div>
 
-      <div v-if="stats.parsed_at && reviews.length === 0 && !loading" class="card empty-card">
+      <div v-if="stats.parsed_at && reviews.length === 0 && !loading"
+           class="card empty-card">
         <p>Нет отзывов.</p>
       </div>
 
+      <!-- Пагинация -->
       <div v-if="lastPage > 1" class="pagination">
         <button :disabled="page <= 1" @click="goTo(page - 1)">«</button>
         <template v-for="p in visiblePages" :key="p">
@@ -57,7 +81,8 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getOrganizations, getOrganizationStats, getOrganizationReviews, parseOrganization } from '../api'
+import { getOrganizations, getOrganizationStats,
+         getOrganizationReviews, parseOrganization } from '../api'
 
 const route = useRoute()
 const router = useRouter()
@@ -76,6 +101,7 @@ onMounted(async () => {
   try {
     const { data } = await getOrganizations()
     organizations.value = data || []
+    // Если в URL есть ID организации — выбираем её
     const urlId = route.params.id ? Number(route.params.id) : null
     if (urlId && organizations.value.some(o => o.id === urlId)) {
       selectedId.value = urlId
@@ -88,6 +114,7 @@ onMounted(async () => {
   }
 })
 
+// Следим за изменением ID в URL
 watch(() => route.params.id, (id) => {
   if (id && organizations.value.length) {
     selectedId.value = Number(id)
@@ -99,6 +126,7 @@ function onOrgChange() {
   router.replace('/organization/' + selectedId.value)
 }
 
+// Загружаем статистику и первую страницу отзывов
 async function loadData() {
   if (!selectedId.value) return
   error.value = ''
@@ -120,6 +148,7 @@ async function loadData() {
   }
 }
 
+// Переход на страницу пагинации
 async function goTo(p) {
   if (p < 1 || p > lastPage.value || p === page.value) return
   page.value = p
@@ -132,11 +161,12 @@ async function goTo(p) {
   } catch {}
 }
 
+// Повторный парсинг (обновление отзывов)
 async function handleReParse() {
   reparsing.value = true
   try {
     await parseOrganization(selectedId.value)
-    await new Promise(r => setTimeout(r, 5000))
+    await new Promise(r => setTimeout(r, 5000)) // Ждём 5 сек пока спарсится
     await loadData()
   } catch (err) {
     error.value = err.response?.data?.message || 'Ошибка'
@@ -145,6 +175,7 @@ async function handleReParse() {
   }
 }
 
+// Вычисляем видимые страницы пагинации (с многоточиями)
 const visiblePages = computed(() => {
   const p = page.value
   const t = lastPage.value
@@ -162,7 +193,8 @@ const visiblePages = computed(() => {
 })
 
 function formatDate(d) {
-  return d ? new Date(d).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' }) : ''
+  return d ? new Date(d).toLocaleDateString('ru-RU',
+    { day: 'numeric', month: 'long', year: 'numeric' }) : ''
 }
 </script>
 

@@ -1,5 +1,9 @@
 <?php
 
+// Artisan-команда для ручного запуска парсинга из консоли (CLI).
+// Использует YandexMapsParser (через IoC-контейнер Laravel).
+// Пример: php artisan parse:organization 1 --maxReviews=100
+
 use App\Models\Organization;
 use App\Models\Review;
 use App\Services\YandexMapsParser;
@@ -18,6 +22,7 @@ Artisan::command('parse:organization {id} {maxReviews=650}', function (YandexMap
     $this->info("Парсинг #{$id}, макс. {$maxReviews} отзывов...");
 
     try {
+        // YandexMapsParser автоматически подставится через DI
         $result = $parser->parse($org->yandex_url, $maxReviews);
 
         $org->update([
@@ -30,6 +35,7 @@ Artisan::command('parse:organization {id} {maxReviews=650}', function (YandexMap
             'parsing' => false,
         ]);
 
+        // Удаляем старые отзывы, сохраняем новые
         $org->reviews()->delete();
         $saved = 0;
         foreach ($result['reviews'] as $r) {

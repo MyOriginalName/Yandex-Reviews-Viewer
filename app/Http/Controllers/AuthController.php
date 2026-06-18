@@ -8,13 +8,11 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
 
+// Контроллер аутентификации: логин, логаут, получение текущего пользователя.
+// Использует Sanctum: при логине создаётся токен, который фронтенд хранит в localStorage.
 class AuthController extends Controller
 {
-    /**
-     * SPA-логин через Sanctum.
-     * Используем cookie-сессии (stateful), а не токены в лоб,
-     * чтобы соответствовать SPA-подходу Sanctum.
-     */
+    // Авторизация: проверяет email + пароль, возвращает user + Bearer-токен
     public function login(Request $request): JsonResponse
     {
         $request->validate([
@@ -30,8 +28,7 @@ class AuthController extends Controller
             ]);
         }
 
-        // Для SPA аутентификации используем сессию, но для API-клиентов (Postman и т.д.)
-        // также возвращаем токен. Фронтенд будет использовать SPA-режим (cookie).
+        // Создаём Sanctum-токен для SPA (фронтенд сохранит его в localStorage)
         $token = $user->createToken('auth-token')->plainTextToken;
 
         return response()->json([
@@ -40,6 +37,7 @@ class AuthController extends Controller
         ]);
     }
 
+    // Выход: удаляем текущий токен
     public function logout(Request $request): JsonResponse
     {
         $request->user()->currentAccessToken()->delete();
@@ -47,6 +45,7 @@ class AuthController extends Controller
         return response()->json(['message' => 'Вы вышли из системы.']);
     }
 
+    // Возвращает данные аутентифицированного пользователя
     public function me(Request $request): JsonResponse
     {
         return response()->json($request->user());
