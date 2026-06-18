@@ -1,0 +1,20 @@
+{
+    "$schema": "https://www.schemastore.org/package.json",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "vite build",
+        "dev": "vite"
+    },
+    "devDependencies": {
+        "laravel-vite-plugin": "^3.1",
+        "vite": "^8.0.0"
+    },
+    "dependencies": {
+        "@vitejs/plugin-vue": "^6.0.7",
+        "axios": "^1.17.0",
+        "puppeteer": "^25.1.0",
+        "vue": "^3.5.38",
+        "vue-router": "^4.6.4"
+    }
+}
